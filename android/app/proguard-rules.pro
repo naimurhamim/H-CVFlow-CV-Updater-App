@@ -1,0 +1,8 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class dev.naimurrashid.cv_writer.** { *; }
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.** { *; }
+-keep class androidx.biometric.** { *; }
+-keep class com.google.gson.** { *; }
+-keepclassmembers class com.google.gson.** { *; }

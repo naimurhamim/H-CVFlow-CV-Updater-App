@@ -1,30 +1,36 @@
-# --- User data (private) ---
-# These contain the user's actual CV content, photo, signature, and exports.
-# A fresh clone will auto-generate /data on first run.
+# --- Private user data & OAuth secrets ---
 /data/
 /output/
+oauth_local.json
+assets/temp_seed/
+android/app/google-services.json
 
-# --- Build artifacts ---
+# --- Flutter / Dart / Platform builds ---
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
 build/
 dist/
-build-venv/
-.buildenv/
-*.spec
-exe_output.txt
+windows/flutter/ephemeral/
+android/.gradle/
+android/.kotlin/
+**/.kotlin/
+android/captures/
+flutter_*.log
+android/local.properties
+android/**/gradle-wrapper.jar
+android/gradlew
+android/gradlew.bat
+**/GeneratedPluginRegistrant.java
+.metadata
 
-# --- Python ---
-__pycache__/
-*.py[cod]
-*.pyo
-*.egg-info/
-.venv/
-venv/
-
-# --- Editor / OS ---
+# --- IDE / OS ---
 .vscode/
 .idea/
+.kiro/
+*.iml
 .DS_Store
 Thumbs.db
-
-# --- Kiro AI (optional - keep if you want to share the AI workflow files) ---
-.kiro/
