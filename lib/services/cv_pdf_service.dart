@@ -7,13 +7,19 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../models/cv_document.dart';
 
-/// Pure Dart offline PDF generator for CV1 (Modern ATS) and CV2 (Classic).
+/// Pure Dart offline PDF generator for CV1 (Modern ATS), CV2 (Classic),
+/// CV3 (Ivy / Jake ATS Serif), and CV4 (Executive Minimal Serif).
 /// Runs cleanly on Android, Windows, and headless tests with zero MS Word dependency.
 class CvPdfService {
   static pw.Font? _regular;
   static pw.Font? _bold;
   static pw.Font? _italic;
   static pw.Font? _boldItalic;
+
+  static pw.Font? _serifRegular;
+  static pw.Font? _serifBold;
+  static pw.Font? _serifItalic;
+  static pw.Font? _serifBoldItalic;
 
   @visibleForTesting
   static void preloadFontsFromBytes({
@@ -28,28 +34,62 @@ class CvPdfService {
     _boldItalic = pw.Font.ttf(ByteData.sublistView(boldItalic));
   }
 
+  @visibleForTesting
+  static void preloadSerifFontsFromBytes({
+    required Uint8List regular,
+    required Uint8List bold,
+    required Uint8List italic,
+    required Uint8List boldItalic,
+  }) {
+    _serifRegular = pw.Font.ttf(ByteData.sublistView(regular));
+    _serifBold = pw.Font.ttf(ByteData.sublistView(bold));
+    _serifItalic = pw.Font.ttf(ByteData.sublistView(italic));
+    _serifBoldItalic = pw.Font.ttf(ByteData.sublistView(boldItalic));
+  }
+
   static Future<void> _ensureFontsLoaded() async {
-    if (_regular != null &&
-        _bold != null &&
-        _italic != null &&
-        _boldItalic != null) {
-      return;
+    if (_regular == null ||
+        _bold == null ||
+        _italic == null ||
+        _boldItalic == null) {
+      try {
+        final reg = await rootBundle.load('assets/fonts/roboto-regular.ttf');
+        final bold = await rootBundle.load('assets/fonts/roboto-bold.ttf');
+        final ital = await rootBundle.load('assets/fonts/roboto-italic.ttf');
+        final boldItal =
+            await rootBundle.load('assets/fonts/roboto-bolditalic.ttf');
+        _regular = pw.Font.ttf(reg);
+        _bold = pw.Font.ttf(bold);
+        _italic = pw.Font.ttf(ital);
+        _boldItalic = pw.Font.ttf(boldItal);
+      } catch (_) {
+        _regular ??= pw.Font.helvetica();
+        _bold ??= pw.Font.helveticaBold();
+        _italic ??= pw.Font.helveticaOblique();
+        _boldItalic ??= pw.Font.helveticaBoldOblique();
+      }
     }
-    try {
-      final reg = await rootBundle.load('assets/fonts/roboto-regular.ttf');
-      final bold = await rootBundle.load('assets/fonts/roboto-bold.ttf');
-      final ital = await rootBundle.load('assets/fonts/roboto-italic.ttf');
-      final boldItal =
-          await rootBundle.load('assets/fonts/roboto-bolditalic.ttf');
-      _regular = pw.Font.ttf(reg);
-      _bold = pw.Font.ttf(bold);
-      _italic = pw.Font.ttf(ital);
-      _boldItalic = pw.Font.ttf(boldItal);
-    } catch (_) {
-      _regular ??= pw.Font.helvetica();
-      _bold ??= pw.Font.helveticaBold();
-      _italic ??= pw.Font.helveticaOblique();
-      _boldItalic ??= pw.Font.helveticaBoldOblique();
+
+    if (_serifRegular == null ||
+        _serifBold == null ||
+        _serifItalic == null ||
+        _serifBoldItalic == null) {
+      try {
+        final sReg = await rootBundle.load('assets/fonts/ptserif-regular.ttf');
+        final sBold = await rootBundle.load('assets/fonts/ptserif-bold.ttf');
+        final sItal = await rootBundle.load('assets/fonts/ptserif-italic.ttf');
+        final sBoldItal =
+            await rootBundle.load('assets/fonts/ptserif-bolditalic.ttf');
+        _serifRegular = pw.Font.ttf(sReg);
+        _serifBold = pw.Font.ttf(sBold);
+        _serifItalic = pw.Font.ttf(sItal);
+        _serifBoldItalic = pw.Font.ttf(sBoldItal);
+      } catch (_) {
+        _serifRegular ??= pw.Font.times();
+        _serifBold ??= pw.Font.timesBold();
+        _serifItalic ??= pw.Font.timesItalic();
+        _serifBoldItalic ??= pw.Font.timesBoldItalic();
+      }
     }
   }
 
@@ -89,12 +129,21 @@ class CvPdfService {
       CvDensity.relaxed => 7.5,
     };
 
-    final theme = pw.ThemeData.withFont(
-      base: _regular!,
-      bold: _bold!,
-      italic: _italic!,
-      boldItalic: _boldItalic!,
-    );
+    final useSerif = layout == CvLayoutStyle.cv3IvyAts ||
+        layout == CvLayoutStyle.cv4Executive;
+    final theme = useSerif
+        ? pw.ThemeData.withFont(
+            base: _serifRegular!,
+            bold: _serifBold!,
+            italic: _serifItalic!,
+            boldItalic: _serifBoldItalic!,
+          )
+        : pw.ThemeData.withFont(
+            base: _regular!,
+            bold: _bold!,
+            italic: _italic!,
+            boldItalic: _boldItalic!,
+          );
 
     final pdfDoc = pw.Document(
       theme: theme,
@@ -106,21 +155,34 @@ class CvPdfService {
     final effectiveProfile = profileBytes ?? doc.images.profileBytes;
     final effectiveSignature = signatureBytes ?? doc.images.signatureBytes;
 
-    final widgets = layout == CvLayoutStyle.cv1Modern
-        ? _buildCv1Widgets(
-            doc,
-            baseSize: baseSize,
-            sectionGap: sectionGap,
-            itemGap: itemGap,
-          )
-        : _buildCv2Widgets(
-            doc,
-            baseSize: baseSize,
-            sectionGap: sectionGap,
-            itemGap: itemGap,
-            profileBytes: effectiveProfile,
-            signatureBytes: effectiveSignature,
-          );
+    final widgets = switch (layout) {
+      CvLayoutStyle.cv1Modern => _buildCv1Widgets(
+          doc,
+          baseSize: baseSize,
+          sectionGap: sectionGap,
+          itemGap: itemGap,
+        ),
+      CvLayoutStyle.cv2Classic => _buildCv2Widgets(
+          doc,
+          baseSize: baseSize,
+          sectionGap: sectionGap,
+          itemGap: itemGap,
+          profileBytes: effectiveProfile,
+          signatureBytes: effectiveSignature,
+        ),
+      CvLayoutStyle.cv3IvyAts => _buildCv3IvyWidgets(
+          doc,
+          baseSize: baseSize,
+          sectionGap: sectionGap,
+          itemGap: itemGap,
+        ),
+      CvLayoutStyle.cv4Executive => _buildCv4ExecutiveWidgets(
+          doc,
+          baseSize: baseSize,
+          sectionGap: sectionGap,
+          itemGap: itemGap,
+        ),
+    };
 
     pdfDoc.addPage(
       pw.MultiPage(
@@ -139,6 +201,9 @@ class CvPdfService {
   }
 
   static const PdfColor _black = PdfColors.black;
+  static final PdfColor _charcoal = PdfColor.fromHex('222222');
+  static final PdfColor _execMuted = PdfColor.fromHex('333333');
+  static final PdfColor _execBandBg = PdfColor.fromHex('F2F2F4');
   static final PdfColor _linkBlue = PdfColor.fromHex('0563C1');
   static final PdfColor _bracketBlue = PdfColor.fromHex('0070C0');
 
@@ -191,46 +256,13 @@ class CvPdfService {
       out.add(pw.SizedBox(height: 3));
     }
 
-    final validContacts =
-        h.contactItems.where((c) => c.text.trim().isNotEmpty).toList();
-    if (validContacts.isNotEmpty) {
-      final contactSpans = <pw.Widget>[];
-      for (var i = 0; i < validContacts.length; i++) {
-        if (i > 0) {
-          contactSpans.add(
-            pw.Text(
-              '  |  ',
-              style: pw.TextStyle(fontSize: baseSize - 0.5, color: _black),
-            ),
-          );
-        }
-        final item = validContacts[i];
-        final link = normalizeCvUrl(item.link);
-        if (link.isNotEmpty) {
-          contactSpans.add(
-            pw.UrlLink(
-              destination: link,
-              child: pw.Text(
-                item.text.trim(),
-                style: item.isHyperlink
-                    ? pw.TextStyle(
-                        fontSize: baseSize - 0.5,
-                        color: _linkBlue,
-                        decoration: pw.TextDecoration.underline,
-                      )
-                    : pw.TextStyle(fontSize: baseSize - 0.5, color: _black),
-              ),
-            ),
-          );
-        } else {
-          contactSpans.add(
-            pw.Text(
-              item.text.trim(),
-              style: pw.TextStyle(fontSize: baseSize - 0.5, color: _black),
-            ),
-          );
-        }
-      }
+    final contactSpans = _buildContactSpanWidgets(
+      h.contactItems,
+      fontSize: baseSize - 0.5,
+      separator: '  |  ',
+      monochromeLinks: false,
+    );
+    if (contactSpans.isNotEmpty) {
       out.add(
         pw.Center(
           child: pw.Wrap(
@@ -242,12 +274,246 @@ class CvPdfService {
       );
     }
 
-    for (final sec in doc.sections) {
+    out.addAll(
+      _buildSingleColumnSectionWidgets(
+        doc.sections,
+        baseSize: baseSize,
+        sectionGap: sectionGap,
+        itemGap: itemGap,
+        italicSubtitles: false,
+        monochromeLinks: false,
+        headingBuilder: (title) => _sectionHeading(title, baseSize + 1.0),
+      ),
+    );
+    return out;
+  }
+
+  // ==================== CV3: IVY / JAKE ATS (HARVARD SERIF) ====================
+
+  static List<pw.Widget> _buildCv3IvyWidgets(
+    CvDocument doc, {
+    required double baseSize,
+    required double sectionGap,
+    required double itemGap,
+  }) {
+    final out = <pw.Widget>[];
+    final h = doc.header;
+
+    if (h.name.trim().isNotEmpty) {
+      out.add(
+        pw.Center(
+          child: pw.Text(
+            h.name.trim(),
+            style: pw.TextStyle(
+              fontSize: baseSize + 8.0,
+              fontWeight: pw.FontWeight.bold,
+              letterSpacing: 0.4,
+              color: _black,
+            ),
+          ),
+        ),
+      );
+      out.add(pw.SizedBox(height: 2));
+    }
+
+    if (h.tagline.trim().isNotEmpty) {
+      out.add(
+        pw.Center(
+          child: pw.Text(
+            h.tagline.trim(),
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(
+              fontSize: baseSize - 0.3,
+              fontStyle: pw.FontStyle.italic,
+              color: _charcoal,
+            ),
+          ),
+        ),
+      );
+      out.add(pw.SizedBox(height: 2.5));
+    }
+
+    final contactSpans = _buildContactSpanWidgets(
+      h.contactItems,
+      fontSize: baseSize - 0.5,
+      separator: '  \u2022  ',
+      monochromeLinks: true,
+    );
+    if (contactSpans.isNotEmpty) {
+      out.add(
+        pw.Center(
+          child: pw.Wrap(
+            alignment: pw.WrapAlignment.center,
+            crossAxisAlignment: pw.WrapCrossAlignment.center,
+            children: contactSpans,
+          ),
+        ),
+      );
+    }
+
+    out.addAll(
+      _buildSingleColumnSectionWidgets(
+        doc.sections,
+        baseSize: baseSize,
+        sectionGap: sectionGap * 0.9,
+        itemGap: itemGap * 0.85,
+        italicSubtitles: true,
+        monochromeLinks: true,
+        bulletLineSpacing: 1.25,
+        headingBuilder: (title) => _ivySectionHeading(
+          title.toUpperCase(),
+          baseSize + 0.6,
+        ),
+      ),
+    );
+    return out;
+  }
+
+  // ==================== CV4: EXECUTIVE MINIMAL (CORPORATE SERIF) ====================
+
+  static List<pw.Widget> _buildCv4ExecutiveWidgets(
+    CvDocument doc, {
+    required double baseSize,
+    required double sectionGap,
+    required double itemGap,
+  }) {
+    final out = <pw.Widget>[];
+    final h = doc.header;
+
+    if (h.name.trim().isNotEmpty) {
+      out.add(
+        pw.Text(
+          h.name.trim(),
+          style: pw.TextStyle(
+            fontSize: baseSize + 7.5,
+            fontWeight: pw.FontWeight.bold,
+            letterSpacing: 0.25,
+            color: _black,
+          ),
+        ),
+      );
+      out.add(pw.SizedBox(height: 2));
+    }
+
+    if (h.tagline.trim().isNotEmpty) {
+      out.add(
+        pw.Text(
+          h.tagline.trim(),
+          style: pw.TextStyle(
+            fontSize: baseSize,
+            color: _execMuted,
+          ),
+        ),
+      );
+      out.add(pw.SizedBox(height: 4));
+    }
+
+    final contactSpans = _buildContactSpanWidgets(
+      h.contactItems,
+      fontSize: baseSize - 0.5,
+      separator: '  |  ',
+      monochromeLinks: true,
+    );
+    if (contactSpans.isNotEmpty) {
+      out.add(
+        pw.Wrap(
+          crossAxisAlignment: pw.WrapCrossAlignment.center,
+          children: contactSpans,
+        ),
+      );
+      out.add(pw.SizedBox(height: 6));
+    }
+
+    // Refined corporate double rule under header
+    out.add(pw.Container(height: 1.5, color: _black));
+    out.add(pw.SizedBox(height: 2));
+    out.add(pw.Container(height: 0.5, color: _charcoal));
+
+    out.addAll(
+      _buildSingleColumnSectionWidgets(
+        doc.sections,
+        baseSize: baseSize,
+        sectionGap: sectionGap * 1.05,
+        itemGap: itemGap,
+        italicSubtitles: true,
+        monochromeLinks: true,
+        headingBuilder: (title) => _executiveSectionHeading(
+          title.toUpperCase(),
+          baseSize + 0.4,
+        ),
+      ),
+    );
+    return out;
+  }
+
+  static List<pw.Widget> _buildContactSpanWidgets(
+    List<CvContactItem> items, {
+    required double fontSize,
+    required String separator,
+    required bool monochromeLinks,
+  }) {
+    final validContacts =
+        items.where((c) => c.text.trim().isNotEmpty).toList();
+    final contactSpans = <pw.Widget>[];
+    final linkColor = monochromeLinks ? _charcoal : _linkBlue;
+    for (var i = 0; i < validContacts.length; i++) {
+      if (i > 0) {
+        contactSpans.add(
+          pw.Text(
+            separator,
+            style: pw.TextStyle(fontSize: fontSize, color: _black),
+          ),
+        );
+      }
+      final item = validContacts[i];
+      final link = normalizeCvUrl(item.link);
+      if (link.isNotEmpty) {
+        contactSpans.add(
+          pw.UrlLink(
+            destination: link,
+            child: pw.Text(
+              item.text.trim(),
+              style: item.isHyperlink
+                  ? pw.TextStyle(
+                      fontSize: fontSize,
+                      color: linkColor,
+                      decoration: pw.TextDecoration.underline,
+                    )
+                  : pw.TextStyle(fontSize: fontSize, color: _black),
+            ),
+          ),
+        );
+      } else {
+        contactSpans.add(
+          pw.Text(
+            item.text.trim(),
+            style: pw.TextStyle(fontSize: fontSize, color: _black),
+          ),
+        );
+      }
+    }
+    return contactSpans;
+  }
+
+  static List<pw.Widget> _buildSingleColumnSectionWidgets(
+    List<CvSection> sections, {
+    required double baseSize,
+    required double sectionGap,
+    required double itemGap,
+    required bool italicSubtitles,
+    required bool monochromeLinks,
+    required pw.Widget Function(String title) headingBuilder,
+    double bulletLineSpacing = 1.4,
+  }) {
+    final out = <pw.Widget>[];
+    final titleLinkColor = monochromeLinks ? _charcoal : _linkBlue;
+
+    for (final sec in sections) {
       if (!sec.visible) continue;
       final title = sec.title.trim();
       if (title.isNotEmpty) {
         out.add(pw.SizedBox(height: sectionGap));
-        out.add(_sectionHeading(title, baseSize + 1.0));
+        out.add(headingBuilder(title));
         out.add(pw.SizedBox(height: 4));
       }
 
@@ -306,7 +572,14 @@ class CvPdfService {
             ];
             if (link.isNotEmpty && linkLabel.isNotEmpty) {
               titleParts.add(pw.SizedBox(width: 5));
-              titleParts.add(_bracketUrlLink(link, linkLabel, baseSize));
+              titleParts.add(
+                _bracketUrlLink(
+                  link,
+                  linkLabel,
+                  baseSize,
+                  monochrome: monochromeLinks,
+                ),
+              );
             } else if (link.isNotEmpty) {
               titleParts[0] = pw.UrlLink(
                 destination: link,
@@ -315,7 +588,7 @@ class CvPdfService {
                   style: pw.TextStyle(
                     fontSize: baseSize,
                     fontWeight: pw.FontWeight.bold,
-                    color: _linkBlue,
+                    color: titleLinkColor,
                     decoration: pw.TextDecoration.underline,
                   ),
                 ),
@@ -339,7 +612,13 @@ class CvPdfService {
                       padding: const pw.EdgeInsets.only(left: 10),
                       child: pw.Text(
                         duration,
-                        style: pw.TextStyle(fontSize: baseSize, color: _black),
+                        style: pw.TextStyle(
+                          fontSize: baseSize,
+                          fontStyle: italicSubtitles
+                              ? pw.FontStyle.italic
+                              : pw.FontStyle.normal,
+                          color: _black,
+                        ),
                       ),
                     ),
                 ],
@@ -352,7 +631,13 @@ class CvPdfService {
                   padding: const pw.EdgeInsets.only(top: 1, bottom: 2),
                   child: pw.Text(
                     ent.subtitle.trim(),
-                    style: pw.TextStyle(fontSize: baseSize, color: _black),
+                    style: pw.TextStyle(
+                      fontSize: baseSize,
+                      fontStyle: italicSubtitles
+                          ? pw.FontStyle.italic
+                          : pw.FontStyle.normal,
+                      color: italicSubtitles ? _charcoal : _black,
+                    ),
                   ),
                 ),
               );
@@ -361,7 +646,18 @@ class CvPdfService {
             for (final bullet in ent.bullets) {
               final txt = bullet.trim();
               if (txt.isEmpty) continue;
-              out.add(_bulletLine(pw.Text(txt, style: pw.TextStyle(fontSize: baseSize, color: _black, lineSpacing: 1.4))));
+              out.add(
+                _bulletLine(
+                  pw.Text(
+                    txt,
+                    style: pw.TextStyle(
+                      fontSize: baseSize,
+                      color: _black,
+                      lineSpacing: bulletLineSpacing,
+                    ),
+                  ),
+                ),
+              );
             }
           }
 
@@ -405,7 +701,13 @@ class CvPdfService {
                   ],
                 ),
               ),
-              if (link.isNotEmpty) _bracketUrlLink(link, 'verify', baseSize),
+              if (link.isNotEmpty)
+                _bracketUrlLink(
+                  link,
+                  'verify',
+                  baseSize,
+                  monochrome: monochromeLinks,
+                ),
             ];
             out.add(
               _bulletLine(
@@ -441,7 +743,13 @@ class CvPdfService {
                       padding: const pw.EdgeInsets.only(left: 10),
                       child: pw.Text(
                         ent.right.trim(),
-                        style: pw.TextStyle(fontSize: baseSize, color: _black),
+                        style: pw.TextStyle(
+                          fontSize: baseSize,
+                          fontStyle: italicSubtitles
+                              ? pw.FontStyle.italic
+                              : pw.FontStyle.normal,
+                          color: _black,
+                        ),
                       ),
                     ),
                 ],
@@ -457,7 +765,13 @@ class CvPdfService {
                     pw.Expanded(
                       child: pw.Text(
                         ent.subtitle.trim(),
-                        style: pw.TextStyle(fontSize: baseSize, color: _black),
+                        style: pw.TextStyle(
+                          fontSize: baseSize,
+                          fontStyle: italicSubtitles
+                              ? pw.FontStyle.italic
+                              : pw.FontStyle.normal,
+                          color: italicSubtitles ? _charcoal : _black,
+                        ),
                       ),
                     ),
                     if (ent.rightSub.trim().isNotEmpty)
@@ -1024,6 +1338,50 @@ class CvPdfService {
     );
   }
 
+  static pw.Widget _ivySectionHeading(String text, double fontSize) {
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.only(bottom: 1.5),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(
+          bottom: pw.BorderSide(color: _black, width: 0.85),
+        ),
+      ),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: fontSize,
+          fontWeight: pw.FontWeight.bold,
+          letterSpacing: 0.9,
+          color: _black,
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _executiveSectionHeading(String text, double fontSize) {
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: pw.BoxDecoration(
+        color: _execBandBg,
+        border: pw.Border(
+          top: pw.BorderSide(color: _charcoal, width: 0.5),
+          bottom: pw.BorderSide(color: _charcoal, width: 0.5),
+        ),
+      ),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: fontSize,
+          fontWeight: pw.FontWeight.bold,
+          letterSpacing: 1.0,
+          color: _black,
+        ),
+      ),
+    );
+  }
+
   static pw.Widget _bulletLine(pw.Widget child, {String bulletChar = '\u2022'}) {
     return pw.Padding(
       padding: const pw.EdgeInsets.only(left: 8, top: 1, bottom: 1),
@@ -1046,8 +1404,9 @@ class CvPdfService {
   static pw.Widget _bracketUrlLink(
     String destination,
     String label,
-    double baseSize,
-  ) {
+    double baseSize, {
+    bool monochrome = false,
+  }) {
     return pw.UrlLink(
       destination: destination,
       child: pw.RichText(
@@ -1057,7 +1416,11 @@ class CvPdfService {
             const pw.TextSpan(text: '['),
             pw.TextSpan(
               text: label,
-              style: pw.TextStyle(color: _bracketBlue),
+              style: pw.TextStyle(
+                color: monochrome ? _charcoal : _bracketBlue,
+                decoration:
+                    monochrome ? pw.TextDecoration.underline : null,
+              ),
             ),
             const pw.TextSpan(text: ']'),
           ],

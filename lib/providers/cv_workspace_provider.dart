@@ -483,8 +483,7 @@ class CvWorkspaceProvider extends ChangeNotifier {
   Future<CvExportResult> exportFiles({
     required String baseFilename,
     required String directoryPath,
-    required bool includeCv1,
-    required bool includeCv2,
+    required Set<CvLayoutStyle> layouts,
     required bool includePdf,
     required bool includeDocx,
   }) async {
@@ -536,12 +535,10 @@ class CvWorkspaceProvider extends ChangeNotifier {
       }
     }
 
-    final bothLayouts = includeCv1 && includeCv2;
-    if (includeCv1) {
-      await produce(CvLayoutStyle.cv1Modern, bothLayouts ? '_cv1' : '');
-    }
-    if (includeCv2) {
-      await produce(CvLayoutStyle.cv2Classic, bothLayouts ? '_cv2' : '');
+    final orderedLayouts = CvLayoutStyle.values.where(layouts.contains).toList();
+    final multiLayout = orderedLayouts.length > 1;
+    for (final style in orderedLayouts) {
+      await produce(style, multiLayout ? '_${style.wireName}' : '');
     }
 
     return CvExportResult(directoryPath: dir.path, files: generated);

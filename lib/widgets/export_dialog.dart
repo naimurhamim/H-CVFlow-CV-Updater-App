@@ -14,7 +14,7 @@ import 'app_animations.dart';
 import 'app_toast.dart';
 import 'mono_surface.dart';
 
-/// Opens the compact centered Export CV dialog (PDF & DOCX, CV1 & CV2).
+/// Opens the compact centered Export CV dialog (PDF & DOCX, CV1–CV4).
 Future<void> showExportDialog(BuildContext context) {
   return showAppAnimatedDialog<void>(
     context: context,
@@ -32,8 +32,7 @@ class _ExportDialog extends StatefulWidget {
 class _ExportDialogState extends State<_ExportDialog> {
   late final TextEditingController _nameController;
   String _folderPath = '';
-  bool _cv1 = true;
-  bool _cv2 = false;
+  final Set<CvLayoutStyle> _selectedLayouts = {};
   bool _pdf = true;
   bool _docx = true;
   bool _exporting = false;
@@ -45,11 +44,7 @@ class _ExportDialogState extends State<_ExportDialog> {
     final ws = context.read<CvWorkspaceProvider>();
     _nameController =
         TextEditingController(text: ws.workspace.defaultExportBaseName);
-    _cv1 = ws.activeLayout == CvLayoutStyle.cv1Modern;
-    _cv2 = ws.activeLayout == CvLayoutStyle.cv2Classic ||
-        ws.master.images.profileBase64.isNotEmpty ||
-        ws.master.images.signatureBase64.isNotEmpty;
-    if (!_cv1 && !_cv2) _cv1 = true;
+    _selectedLayouts.add(ws.activeLayout);
     ws.resolveDefaultExportDirectory().then((dir) {
       if (mounted) setState(() => _folderPath = dir);
     });
@@ -74,7 +69,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   Future<void> _runExport() async {
-    if ((!_cv1 && !_cv2) || (!_pdf && !_docx)) {
+    if (_selectedLayouts.isEmpty || (!_pdf && !_docx)) {
       showAppToast(context, 'Select at least 1 layout & 1 format.',
           type: AppToastType.error);
       return;
@@ -88,8 +83,7 @@ class _ExportDialogState extends State<_ExportDialog> {
       final res = await ws.exportFiles(
         baseFilename: _nameController.text,
         directoryPath: dir,
-        includeCv1: _cv1,
-        includeCv2: _cv2,
+        layouts: Set<CvLayoutStyle>.from(_selectedLayouts),
         includePdf: _pdf,
         includeDocx: _docx,
       );
@@ -253,26 +247,35 @@ class _ExportDialogState extends State<_ExportDialog> {
                               color: m.textSecondary,
                             ),
                           ),
-                          CheckboxListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: const Text('CV1 — Modern ATS',
-                                style: TextStyle(fontSize: 13)),
-                            value: _cv1,
-                            onChanged: (v) => setState(() => _cv1 = v ?? true),
-                          ),
-                          CheckboxListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: const Text(
-                              'CV2 — Classic (Photo & Signature)',
-                              style: TextStyle(fontSize: 13),
+                          for (final style in CvLayoutStyle.values)
+                            CheckboxListTile(
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text(
+                                '${style.shortCode} \u2014 ${style.title}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                style.subtitle,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: m.textSecondary,
+                                ),
+                              ),
+                              value: _selectedLayouts.contains(style),
+                              onChanged: (v) => setState(() {
+                                if (v == true) {
+                                  _selectedLayouts.add(style);
+                                } else {
+                                  _selectedLayouts.remove(style);
+                                }
+                              }),
                             ),
-                            value: _cv2,
-                            onChanged: (v) => setState(() => _cv2 = v ?? false),
-                          ),
                         ],
                       ),
                     ),

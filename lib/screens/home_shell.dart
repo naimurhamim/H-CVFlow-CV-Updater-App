@@ -19,6 +19,7 @@ import '../widgets/global_quick_search.dart';
 import '../widgets/hcvflow_logo_mark.dart';
 import '../widgets/mono_surface.dart';
 import '../widgets/slide_indexed_stack.dart';
+import '../widgets/template_picker_dialog.dart';
 import 'editor_pane.dart';
 import 'hub_screen.dart';
 import 'preview_pane.dart';
@@ -144,20 +145,20 @@ class _HomeShellState extends State<HomeShell> {
                             ),
                           ),
                           const SizedBox(height: 10),
-                          SlidingSegmentedPill(
-                            items: const [
-                              (label: 'CV1', icon: Icons.article_outlined),
-                              (label: 'CV2', icon: Icons.badge_outlined),
-                            ],
-                            selectedIndex:
-                                layout == CvLayoutStyle.cv1Modern ? 0 : 1,
-                            onSelected: (i) {
-                              setD(() {
-                                layout = i == 0
-                                    ? CvLayoutStyle.cv1Modern
-                                    : CvLayoutStyle.cv2Classic;
-                              });
-                            },
+                          Text(
+                            'DEFAULT TEMPLATE',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              color: m.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TemplateWrapPicker(
+                            selected: layout,
+                            onChanged: (style) =>
+                                setD(() => layout = style),
                           ),
                           const SizedBox(height: 16),
                           Row(

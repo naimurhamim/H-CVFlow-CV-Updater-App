@@ -96,5 +96,14 @@ void main() {
       expect(ws.master.sections.last.visible, isTrue);
       expect(ws.master.header.tagline, isNot('AI Specialist'));
     });
+
+    test('CvLayoutStyle.fromWire supports cv1-cv4 and falls back to cv1', () {
+      expect(CvLayoutStyle.fromWire('cv1'), CvLayoutStyle.cv1Modern);
+      expect(CvLayoutStyle.fromWire('cv2'), CvLayoutStyle.cv2Classic);
+      expect(CvLayoutStyle.fromWire('cv3'), CvLayoutStyle.cv3IvyAts);
+      expect(CvLayoutStyle.fromWire('cv4'), CvLayoutStyle.cv4Executive);
+      expect(CvLayoutStyle.fromWire('unknown_legacy'), CvLayoutStyle.cv1Modern);
+      expect(CvLayoutStyle.fromWire(null), CvLayoutStyle.cv1Modern);
+    });
   });
 }

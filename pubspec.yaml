@@ -2,7 +2,7 @@ name: cv_writer
 description: "H-CVFlow — Minimalist B&W cross-platform CV builder with Pure Dart PDF/DOCX export and Own-Gmail Google Drive sync."
 publish_to: 'none'
 
-version: 2.1.0+2
+version: 2.2.0+3
 
 environment:
   sdk: ^3.11.4
@@ -62,5 +62,17 @@ flutter:
           weight: 400
           style: italic
         - asset: assets/fonts/roboto-bolditalic.ttf
+          weight: 700
+          style: italic
+    - family: PTSerif
+      fonts:
+        - asset: assets/fonts/ptserif-regular.ttf
+          weight: 400
+        - asset: assets/fonts/ptserif-bold.ttf
+          weight: 700
+        - asset: assets/fonts/ptserif-italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/ptserif-bolditalic.ttf
           weight: 700
           style: italic

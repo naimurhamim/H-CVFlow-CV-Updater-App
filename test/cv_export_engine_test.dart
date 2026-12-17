@@ -16,8 +16,23 @@ final Uint8List _samplePng = base64Decode(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUpAll(() {
+    CvPdfService.preloadFontsFromBytes(
+      regular: File('assets/fonts/roboto-regular.ttf').readAsBytesSync(),
+      bold: File('assets/fonts/roboto-bold.ttf').readAsBytesSync(),
+      italic: File('assets/fonts/roboto-italic.ttf').readAsBytesSync(),
+      boldItalic: File('assets/fonts/roboto-bolditalic.ttf').readAsBytesSync(),
+    );
+    CvPdfService.preloadSerifFontsFromBytes(
+      regular: File('assets/fonts/ptserif-regular.ttf').readAsBytesSync(),
+      bold: File('assets/fonts/ptserif-bold.ttf').readAsBytesSync(),
+      italic: File('assets/fonts/ptserif-italic.ttf').readAsBytesSync(),
+      boldItalic: File('assets/fonts/ptserif-bolditalic.ttf').readAsBytesSync(),
+    );
+  });
+
   group('Pure Dart Offline PDF & DOCX Engines', () {
-    test('generates valid CV1 and CV2 PDF bytes with accurate page count',
+    test('generates valid CV1-CV4 PDF bytes with accurate page counts',
         () async {
       final doc = CvDocument.starter();
 
@@ -45,6 +60,22 @@ void main() {
       );
       expect(utf8.decode(cv2.bytes.take(5).toList()), '%PDF-');
       expect(cv2.pageCount, greaterThanOrEqualTo(1));
+
+      final cv3 = await CvPdfService.generatePdf(
+        doc,
+        layout: CvLayoutStyle.cv3IvyAts,
+        density: CvDensity.standard,
+      );
+      expect(utf8.decode(cv3.bytes.take(5).toList()), '%PDF-');
+      expect(cv3.pageCount, greaterThanOrEqualTo(1));
+
+      final cv4 = await CvPdfService.generatePdf(
+        doc,
+        layout: CvLayoutStyle.cv4Executive,
+        density: CvDensity.standard,
+      );
+      expect(utf8.decode(cv4.bytes.take(5).toList()), '%PDF-');
+      expect(cv4.pageCount, greaterThanOrEqualTo(1));
     });
 
     test('generates valid CV1 DOCX from template with hyperlinks & XML escaping',
@@ -103,6 +134,57 @@ void main() {
       expect(docXml, contains('w:hyperlink'));
       expect(relsXml, contains('https://www.linkedin.com/in/alex-morgan'));
       expect(relsXml, contains('https://alexmorgan.dev/'));
+    });
+
+    test('generates valid CV3 Ivy ATS DOCX with Serif styles & right tab stops',
+        () async {
+      final doc = CvDocument.starter();
+      final docxBytes = await CvDocxService.generateDocx(
+        doc,
+        layout: CvLayoutStyle.cv3IvyAts,
+      );
+
+      final zip = ZipDecoder().decodeBytes(docxBytes);
+      final docEntry = zip.findFile('word/document.xml');
+      final stylesEntry = zip.findFile('word/styles.xml');
+      final relsEntry = zip.findFile('word/_rels/document.xml.rels');
+      expect(docEntry, isNotNull);
+      expect(stylesEntry, isNotNull);
+      expect(relsEntry, isNotNull);
+
+      final docXml = utf8.decode(docEntry!.content as List<int>);
+      final stylesXml = utf8.decode(stylesEntry!.content as List<int>);
+
+      expect(stylesXml, contains('Times New Roman'));
+      expect(docXml, contains('ALEX MORGAN'));
+      expect(docXml, contains('Software &amp; AI Engineer'));
+      expect(docXml, contains('w:hyperlink'));
+      expect(docXml, contains('w:pos="10512"'));
+    });
+
+    test('generates valid CV4 Executive DOCX with gray section bands & double rule',
+        () async {
+      final doc = CvDocument.starter();
+      final docxBytes = await CvDocxService.generateDocx(
+        doc,
+        layout: CvLayoutStyle.cv4Executive,
+      );
+
+      final zip = ZipDecoder().decodeBytes(docxBytes);
+      final docEntry = zip.findFile('word/document.xml');
+      final stylesEntry = zip.findFile('word/styles.xml');
+      expect(docEntry, isNotNull);
+      expect(stylesEntry, isNotNull);
+
+      final docXml = utf8.decode(docEntry!.content as List<int>);
+      final stylesXml = utf8.decode(stylesEntry!.content as List<int>);
+
+      expect(stylesXml, contains('Georgia'));
+      expect(docXml, contains('ALEX MORGAN'));
+      expect(docXml, contains('F2F2F4'));
+      expect(docXml, contains('w:val="double"'));
+      expect(docXml, contains('w:hyperlink'));
+      expect(docXml, contains('w:pos="10368"'));
     });
   });
 }

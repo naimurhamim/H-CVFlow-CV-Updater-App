@@ -1,7 +1,7 @@
 ; H-CVFlow Windows Installer Script (Inno Setup 6)
 
 #define MyAppName "H-CVFlow"
-#define MyAppVersion "2.1.0"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "MD Naimur Rashid"
 #define MyAppURL "https://github.com/naimurhamim/H-CVFlow-CV-Updater-App"
 #define MyAppExeName "H-CVFlow.exe"

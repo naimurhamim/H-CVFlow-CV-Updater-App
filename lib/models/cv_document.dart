@@ -39,15 +39,61 @@ String normalizeCvUrl(String raw) {
 }
 
 enum CvLayoutStyle {
-  cv1Modern('cv1', 'CV1 · Modern'),
-  cv2Classic('cv2', 'CV2 · Classic');
+  cv1Modern(
+    'cv1',
+    'CV1 · Modern',
+    shortCode: 'CV1',
+    title: 'Modern ATS',
+    subtitle: 'Clean Sans-serif · Tech & Startup',
+    tag: 'Sans ATS',
+  ),
+  cv2Classic(
+    'cv2',
+    'CV2 · Classic',
+    shortCode: 'CV2',
+    title: 'Classic Photo',
+    subtitle: 'Photo & Signature · Local & Formal',
+    tag: 'Photo + Sign',
+  ),
+  cv3IvyAts(
+    'cv3',
+    'CV3 · Ivy ATS',
+    shortCode: 'CV3',
+    title: 'Ivy / Jake ATS',
+    subtitle: 'Harvard Serif · FAANG, AI & Global',
+    tag: 'Serif ATS',
+  ),
+  cv4Executive(
+    'cv4',
+    'CV4 · Executive',
+    shortCode: 'CV4',
+    title: 'Executive Minimal',
+    subtitle: 'Corporate Serif · Finance & MNC',
+    tag: 'Corporate',
+  );
 
-  const CvLayoutStyle(this.wireName, this.label);
+  const CvLayoutStyle(
+    this.wireName,
+    this.label, {
+    required this.shortCode,
+    required this.title,
+    required this.subtitle,
+    required this.tag,
+  });
+
   final String wireName;
   final String label;
+  final String shortCode;
+  final String title;
+  final String subtitle;
+  final String tag;
 
-  static CvLayoutStyle fromWire(String? raw) =>
-      raw == 'cv2' ? CvLayoutStyle.cv2Classic : CvLayoutStyle.cv1Modern;
+  static CvLayoutStyle fromWire(String? raw) {
+    for (final v in values) {
+      if (v.wireName == raw) return v;
+    }
+    return CvLayoutStyle.cv1Modern;
+  }
 }
 
 enum CvDensity {
@@ -1275,7 +1321,7 @@ class CvWorkspace {
           name: 'AI & ML',
           taglineOverride:
               'AI & Machine Learning Engineer | Deep Learning \u2022 Computer Vision \u2022 MLOps',
-          preferredLayout: CvLayoutStyle.cv1Modern,
+          preferredLayout: CvLayoutStyle.cv3IvyAts,
         ),
         CvRoleView(
           id: 'formal_classic',

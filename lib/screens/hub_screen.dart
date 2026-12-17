@@ -14,6 +14,7 @@ import '../widgets/export_dialog.dart';
 import '../widgets/hcvflow_logo_mark.dart';
 import '../widgets/mono_surface.dart';
 import '../widgets/signature_pad_dialog.dart';
+import '../widgets/template_picker_dialog.dart';
 import 'receipt_editor_screen.dart';
 import 'settings_screen.dart';
 
@@ -79,20 +80,20 @@ class HubScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 10),
-                          SlidingSegmentedPill(
-                            items: const [
-                              (label: 'CV1', icon: Icons.article_outlined),
-                              (label: 'CV2', icon: Icons.badge_outlined),
-                            ],
-                            selectedIndex:
-                                layout == CvLayoutStyle.cv1Modern ? 0 : 1,
-                            onSelected: (i) {
-                              setStateDialog(() {
-                                layout = i == 0
-                                    ? CvLayoutStyle.cv1Modern
-                                    : CvLayoutStyle.cv2Classic;
-                              });
-                            },
+                          Text(
+                            'DEFAULT TEMPLATE',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              color: m.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TemplateWrapPicker(
+                            selected: layout,
+                            onChanged: (style) =>
+                                setStateDialog(() => layout = style),
                           ),
                           const SizedBox(height: 16),
                           Row(
@@ -295,8 +296,7 @@ class HubScreen extends StatelessWidget {
         .firstOrNull;
     final activeProj = projSec?.visibleItemCount ?? 0;
     final activeCert = certSec?.visibleItemCount ?? 0;
-    final layoutTag =
-        ws.activeLayout == CvLayoutStyle.cv1Modern ? 'CV1' : 'CV2';
+    final layoutTag = ws.activeLayout.shortCode;
     final pageWord = ws.previewPageCount == 1 ? 'Page' : 'Pages';
 
     final hasPhoto = doc.images.profileBase64.isNotEmpty;

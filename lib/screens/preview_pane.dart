@@ -9,10 +9,10 @@ import '../models/cv_document.dart';
 import '../providers/cv_workspace_provider.dart';
 import '../services/cv_pdf_service.dart';
 import '../theme/mono_tokens.dart';
-import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/export_dialog.dart';
 import '../widgets/mono_surface.dart';
+import '../widgets/template_picker_dialog.dart';
 
 /// Live interactive A4 Preview pane rendering genuine rasterized pages from the
 /// Pure Dart PDF bytes (with clean widget paper fallback in headless tests).
@@ -90,18 +90,17 @@ class _PreviewPaneState extends State<PreviewPane> {
             child: Row(
               children: [
                 Expanded(
-                  child: SlidingSegmentedPill(
-                    items: const [
-                      (label: 'CV1', icon: Icons.article_outlined),
-                      (label: 'CV2', icon: Icons.badge_outlined),
-                    ],
-                    selectedIndex:
-                        ws.activeLayout == CvLayoutStyle.cv1Modern ? 0 : 1,
-                    onSelected: (i) {
-                      ws.setLayout(i == 0
-                          ? CvLayoutStyle.cv1Modern
-                          : CvLayoutStyle.cv2Classic);
-                    },
+                  child: TemplateSelectorChip(
+                    expand: true,
+                    layout: ws.activeLayout,
+                    onTap: () => showTemplatePickerDialog(
+                      context,
+                      current: ws.activeLayout,
+                      onSelected: (chosen) {
+                        ws.setLayout(chosen);
+                        showAppToast(context, 'Template: ${chosen.label}');
+                      },
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -246,6 +245,10 @@ class _FallbackPaperPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = doc.header;
     final c = deriveClassicContact(h);
+    final isSerif = layout == CvLayoutStyle.cv3IvyAts ||
+        layout == CvLayoutStyle.cv4Executive;
+    final isExec = layout == CvLayoutStyle.cv4Executive;
+    final nameAlign = isExec ? TextAlign.left : TextAlign.center;
 
     return Container(
       width: double.infinity,
@@ -255,11 +258,11 @@ class _FallbackPaperPreview extends StatelessWidget {
         border: Border.all(color: const Color(0xFFD0D0D5)),
       ),
       child: DefaultTextStyle(
-        style: const TextStyle(
-          color: Color(0xFF111111),
+        style: TextStyle(
+          color: const Color(0xFF111111),
           fontSize: 11.5,
           height: 1.35,
-          fontFamily: 'Roboto',
+          fontFamily: isSerif ? 'PTSerif' : 'Roboto',
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -272,38 +275,63 @@ class _FallbackPaperPreview extends StatelessWidget {
               ),
             Text(
               h.name,
-              textAlign: TextAlign.center,
+              textAlign: nameAlign,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
-            if (layout == CvLayoutStyle.cv1Modern) ...[
+            if (layout == CvLayoutStyle.cv2Classic) ...[
+              const SizedBox(height: 6),
+              if (c.address.isNotEmpty || c.phone.isNotEmpty)
+                Text('Address: ${c.address}   Mobile: ${c.phone}'),
+              if (c.email.isNotEmpty) Text('E-Mail: ${c.email}'),
+            ] else ...[
               if (h.tagline.isNotEmpty)
-                Text(h.tagline, textAlign: TextAlign.center),
+                Text(
+                  h.tagline,
+                  textAlign: nameAlign,
+                  style: TextStyle(
+                    fontStyle:
+                        isSerif ? FontStyle.italic : FontStyle.normal,
+                  ),
+                ),
               const SizedBox(height: 3),
               Text(
                 h.contactItems
                     .map((e) => e.text.trim())
                     .where((e) => e.isNotEmpty)
-                    .join('  |  '),
-                textAlign: TextAlign.center,
+                    .join(layout == CvLayoutStyle.cv3IvyAts ? '  \u2022  ' : '  |  '),
+                textAlign: nameAlign,
                 style: const TextStyle(fontSize: 10.5),
               ),
-            ] else ...[
-              const SizedBox(height: 6),
-              if (c.address.isNotEmpty || c.phone.isNotEmpty)
-                Text('Address: ${c.address}   Mobile: ${c.phone}'),
-              if (c.email.isNotEmpty) Text('E-Mail: ${c.email}'),
+              if (isExec) ...[
+                const SizedBox(height: 6),
+                Container(height: 1.5, color: const Color(0xFF111111)),
+                const SizedBox(height: 2),
+                Container(height: 0.5, color: const Color(0xFF222222)),
+              ],
             ],
             for (final sec in doc.sections.where((s) => s.visible)) ...[
               const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.only(bottom: 2),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: Color(0xFF111111), width: 1),
-                  ),
-                ),
+                padding: isExec
+                    ? const EdgeInsets.symmetric(horizontal: 6, vertical: 3)
+                    : const EdgeInsets.only(bottom: 2),
+                decoration: isExec
+                    ? const BoxDecoration(
+                        color: Color(0xFFF2F2F4),
+                        border: Border(
+                          top: BorderSide(color: Color(0xFF222222), width: 0.5),
+                          bottom:
+                              BorderSide(color: Color(0xFF222222), width: 0.5),
+                        ),
+                      )
+                    : const BoxDecoration(
+                        border: Border(
+                          bottom:
+                              BorderSide(color: Color(0xFF111111), width: 1),
+                        ),
+                      ),
                 child: Text(
-                  sec.title,
+                  isSerif ? sec.title.toUpperCase() : sec.title,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,

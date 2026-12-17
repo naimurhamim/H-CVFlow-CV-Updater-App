@@ -8,9 +8,9 @@ import 'package:xml/xml.dart';
 import '../models/cv_document.dart';
 import 'cv_pdf_service.dart' show deriveClassicContact;
 
-/// Pure Dart OOXML `.docx` generator for both CV1 (Modern ATS template-driven)
-/// and CV2 (Classic with Photo + Signature + real clickable hyperlinks).
-/// Zero Python and zero Microsoft Word dependency.
+/// Pure Dart OOXML `.docx` generator for CV1 (Modern ATS template-driven),
+/// CV2 (Classic with Photo + Signature), CV3 (Ivy / Jake ATS), and CV4 (Executive Minimal).
+/// All styles support real clickable hyperlinks with zero Python or MS Word dependency.
 class CvDocxService {
   static const String _wNs =
       'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -38,15 +38,22 @@ class CvDocxService {
     Uint8List? profileBytes,
     Uint8List? signatureBytes,
   }) async {
-    if (layout == CvLayoutStyle.cv1Modern) {
-      final tplBytes = templateBytesOverride ?? await _loadCv1TemplateBytes();
-      return _buildCv1Docx(doc, tplBytes);
-    }
-    return _buildCv2Docx(
-      doc,
-      profileBytes: profileBytes ?? doc.images.profileBytes,
-      signatureBytes: signatureBytes ?? doc.images.signatureBytes,
-    );
+    return switch (layout) {
+      CvLayoutStyle.cv1Modern => () async {
+          final tplBytes =
+              templateBytesOverride ?? await _loadCv1TemplateBytes();
+          return _buildCv1Docx(doc, tplBytes);
+        }(),
+      CvLayoutStyle.cv2Classic => Future.value(
+          _buildCv2Docx(
+            doc,
+            profileBytes: profileBytes ?? doc.images.profileBytes,
+            signatureBytes: signatureBytes ?? doc.images.signatureBytes,
+          ),
+        ),
+      CvLayoutStyle.cv3IvyAts => Future.value(_buildCv3IvyDocx(doc)),
+      CvLayoutStyle.cv4Executive => Future.value(_buildCv4ExecutiveDocx(doc)),
+    };
   }
 
   // ==================== CV1: TEMPLATE-DRIVEN MODERN ATS ====================
@@ -121,103 +128,17 @@ class CvDocxService {
       paragraphs.add(_pContact(contacts, addHyperlinkRel));
     }
 
-    for (final sec in doc.sections) {
-      if (!sec.visible) continue;
-      final title = sec.title.trim();
-      if (title.isNotEmpty) {
-        paragraphs.add(_pHeading(title));
-      }
-
-      switch (sec.type) {
-        case CvSectionType.text:
-          if (sec.body.trim().isNotEmpty) {
-            paragraphs.add(_pBody(sec.body.trim()));
-          }
-        case CvSectionType.skills:
-          for (final r in sec.rows.where((x) => x.visible)) {
-            if (r.label.trim().isEmpty && r.content.trim().isEmpty) continue;
-            paragraphs.add(_pSkill(r.label.trim(), r.content.trim()));
-          }
-        case CvSectionType.entries:
-          for (final ent in sec.entries.where((e) => e.visible)) {
-            final link = normalizeCvUrl(ent.link);
-            paragraphs.add(
-              _pEntryTitle(
-                ent.name.trim(),
-                normalizeCvDateRange(ent.duration),
-                link: link.isEmpty ? null : link,
-                linkLabel: ent.linkLabel.trim(),
-                addRel: addHyperlinkRel,
-              ),
-            );
-            if (ent.subtitle.trim().isNotEmpty) {
-              paragraphs.add(_pEntrySub(ent.subtitle.trim()));
-            }
-            for (final b in ent.bullets) {
-              if (b.trim().isNotEmpty) paragraphs.add(_pBullet(b.trim()));
-            }
-          }
-          final tlItems = sec.trailingLine.items
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .toList();
-          if (tlItems.isNotEmpty) {
-            paragraphs.add(_pOtherLine(sec.trailingLine.label.trim(), tlItems));
-          }
-        case CvSectionType.bulletList:
-          for (final it in sec.certItems.where((i) => i.visible)) {
-            if (it.title.trim().isEmpty) continue;
-            final link = normalizeCvUrl(it.link);
-            paragraphs.add(
-              _pCert(
-                it.title.trim(),
-                it.meta.trim(),
-                link.isEmpty ? null : link,
-                addHyperlinkRel,
-              ),
-            );
-          }
-        case CvSectionType.education:
-          final visibleEdu = sec.eduEntries.where((e) => e.visible).toList();
-          for (var i = 0; i < visibleEdu.length; i++) {
-            final ent = visibleEdu[i];
-            final link = normalizeCvUrl(ent.link);
-            paragraphs.add(
-              _pEntryTitle(
-                ent.name.trim(),
-                ent.right.trim(),
-                link: link.isEmpty ? null : link,
-                addRel: addHyperlinkRel,
-              ),
-            );
-            if (ent.subtitle.trim().isNotEmpty ||
-                ent.rightSub.trim().isNotEmpty) {
-              paragraphs.add(
-                _pEntrySub(ent.subtitle.trim(), ent.rightSub.trim()),
-              );
-            }
-            if (i < visibleEdu.length - 1) {
-              paragraphs.add(_pBlank());
-            }
-          }
-        case CvSectionType.inlineList:
-          final items = sec.inlineItems.where((i) => i.visible).toList();
-          if (items.isNotEmpty) {
-            paragraphs.add(_pInlineList(items));
-          }
-        case CvSectionType.reference:
-          final refs = sec.refItems.where((r) => r.visible).toList();
-          for (var i = 0; i < refs.length; i++) {
-            final ref = refs[i];
-            paragraphs.add(
-              _pReferenceName(ref.name.trim(), ref.rest, first: i == 0),
-            );
-            if (ref.details.trim().isNotEmpty) {
-              paragraphs.add(_pReferenceDetails(ref.details.trim()));
-            }
-          }
-      }
-    }
+    paragraphs.addAll(
+      _buildSingleColumnSectionParagraphs(
+        doc.sections,
+        addHyperlinkRel: addHyperlinkRel,
+        tabPosDxa: 10224,
+        bulletNumId: '2',
+        headingBuilder: _pHeading,
+        italicSubtitles: false,
+        monochromeLinks: false,
+      ),
+    );
 
     final bodyContent = '${paragraphs.join()}$sectPrXml';
     final newDocXmlStr = docXmlStr.replaceFirst(
@@ -553,9 +474,177 @@ class CvDocxService {
   <w:pgMar w:top="792" w:right="1008" w:bottom="792" w:left="1008" w:header="720" w:footer="720" w:gutter="0"/>
 </w:sectPr>''';
 
+    return _packageSelfContainedDocx(
+      archive: archive,
+      rels: rels,
+      bodyXml: '${bodyParts.join()}$sectPr',
+      fontName: 'Calibri',
+      defaultHalfPt: 22,
+    );
+  }
+
+  // ==================== CV3: IVY / JAKE ATS DOCX ====================
+
+  static Uint8List _buildCv3IvyDocx(CvDocument doc) {
+    final archive = Archive();
+    final rels = <String>[
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>',
+    ];
+    var nextRid = 3;
+
+    String addHyperlinkRel(String url) {
+      final rid = 'rId${nextRid++}';
+      rels.add(
+        '<Relationship Id="$rid" Type="$_hyperlinkRelType" Target="${_xmlEsc(url)}" TargetMode="External"/>',
+      );
+      return rid;
+    }
+
+    final paragraphs = <String>[];
+    final h = doc.header;
+
+    if (h.name.trim().isNotEmpty) {
+      paragraphs.add(
+        '<w:p><w:pPr><w:spacing w:after="30"/><w:jc w:val="center"/></w:pPr>${_wRun(h.name.trim(), bold: true, sizePt: 18)}</w:p>',
+      );
+    }
+    if (h.tagline.trim().isNotEmpty) {
+      paragraphs.add(
+        '<w:p><w:pPr><w:spacing w:after="40"/><w:jc w:val="center"/></w:pPr>${_wRun(h.tagline.trim(), italic: true, color: '222222', sizePt: 9.5)}</w:p>',
+      );
+    }
+    final contacts =
+        h.contactItems.where((c) => c.text.trim().isNotEmpty).toList();
+    if (contacts.isNotEmpty) {
+      paragraphs.add(
+        _pContact(
+          contacts,
+          addHyperlinkRel,
+          separator: '  \u2022  ',
+          alignment: 'center',
+          monochromeLinks: true,
+        ),
+      );
+    }
+
+    paragraphs.addAll(
+      _buildSingleColumnSectionParagraphs(
+        doc.sections,
+        addHyperlinkRel: addHyperlinkRel,
+        tabPosDxa: 10512,
+        bulletNumId: '1',
+        headingBuilder: (t) => _pIvyHeading(t.toUpperCase()),
+        italicSubtitles: true,
+        monochromeLinks: true,
+      ),
+    );
+
+    const sectPr = '''
+<w:sectPr>
+  <w:pgSz w:w="12240" w:h="15840"/>
+  <w:pgMar w:top="720" w:right="864" w:bottom="720" w:left="864" w:header="720" w:footer="720" w:gutter="0"/>
+</w:sectPr>''';
+
+    return _packageSelfContainedDocx(
+      archive: archive,
+      rels: rels,
+      bodyXml: '${paragraphs.join()}$sectPr',
+      fontName: 'Times New Roman',
+      defaultHalfPt: 21,
+    );
+  }
+
+  // ==================== CV4: EXECUTIVE MINIMAL DOCX ====================
+
+  static Uint8List _buildCv4ExecutiveDocx(CvDocument doc) {
+    final archive = Archive();
+    final rels = <String>[
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>',
+    ];
+    var nextRid = 3;
+
+    String addHyperlinkRel(String url) {
+      final rid = 'rId${nextRid++}';
+      rels.add(
+        '<Relationship Id="$rid" Type="$_hyperlinkRelType" Target="${_xmlEsc(url)}" TargetMode="External"/>',
+      );
+      return rid;
+    }
+
+    final paragraphs = <String>[];
+    final h = doc.header;
+    final contacts =
+        h.contactItems.where((c) => c.text.trim().isNotEmpty).toList();
+    final hasContacts = contacts.isNotEmpty;
+    final hasTagline = h.tagline.trim().isNotEmpty;
+
+    const doubleRuleBdr =
+        '<w:pBdr><w:bottom w:val="double" w:sz="6" w:space="4" w:color="000000"/></w:pBdr>';
+
+    if (h.name.trim().isNotEmpty) {
+      final bdr = (!hasTagline && !hasContacts) ? doubleRuleBdr : '';
+      paragraphs.add(
+        '<w:p><w:pPr>$bdr<w:spacing w:after="30"/></w:pPr>${_wRun(h.name.trim(), bold: true, sizePt: 17)}</w:p>',
+      );
+    }
+    if (hasTagline) {
+      final bdr = !hasContacts ? doubleRuleBdr : '';
+      paragraphs.add(
+        '<w:p><w:pPr>$bdr<w:spacing w:after="40"/></w:pPr>${_wRun(h.tagline.trim(), color: '333333', sizePt: 10)}</w:p>',
+      );
+    }
+    if (hasContacts) {
+      paragraphs.add(
+        _pContact(
+          contacts,
+          addHyperlinkRel,
+          separator: '  |  ',
+          alignment: 'left',
+          monochromeLinks: true,
+          bottomBorderXml: doubleRuleBdr,
+        ),
+      );
+    }
+
+    paragraphs.addAll(
+      _buildSingleColumnSectionParagraphs(
+        doc.sections,
+        addHyperlinkRel: addHyperlinkRel,
+        tabPosDxa: 10368,
+        bulletNumId: '1',
+        headingBuilder: (t) => _pExecutiveHeading(t.toUpperCase()),
+        italicSubtitles: true,
+        monochromeLinks: true,
+      ),
+    );
+
+    const sectPr = '''
+<w:sectPr>
+  <w:pgSz w:w="12240" w:h="15840"/>
+  <w:pgMar w:top="864" w:right="936" w:bottom="864" w:left="936" w:header="720" w:footer="720" w:gutter="0"/>
+</w:sectPr>''';
+
+    return _packageSelfContainedDocx(
+      archive: archive,
+      rels: rels,
+      bodyXml: '${paragraphs.join()}$sectPr',
+      fontName: 'Georgia',
+      defaultHalfPt: 20,
+    );
+  }
+
+  static Uint8List _packageSelfContainedDocx({
+    required Archive archive,
+    required List<String> rels,
+    required String bodyXml,
+    required String fontName,
+    required int defaultHalfPt,
+  }) {
     final documentXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="$_wNs" xmlns:r="$_rNs" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
-  <w:body>${bodyParts.join()}$sectPr</w:body>
+  <w:body>$bodyXml</w:body>
 </w:document>''';
 
     const contentTypesXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -578,14 +667,15 @@ class CvDocxService {
     final docRelsXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join()}</Relationships>''';
 
-    const stylesXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    final escFont = _xmlEsc(fontName);
+    final stylesXml = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="$_wNs">
   <w:docDefaults>
-    <w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault>
+    <w:rPrDefault><w:rPr><w:rFonts w:ascii="$escFont" w:hAnsi="$escFont" w:cs="$escFont"/><w:sz w:val="$defaultHalfPt"/><w:szCs w:val="$defaultHalfPt"/></w:rPr></w:rPrDefault>
   </w:docDefaults>
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
-    <w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="$escFont" w:hAnsi="$escFont" w:cs="$escFont"/><w:sz w:val="$defaultHalfPt"/><w:szCs w:val="$defaultHalfPt"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="ListParagraph">
     <w:name w:val="List Paragraph"/>
@@ -617,6 +707,143 @@ class CvDocxService {
     archive.addFile(ArchiveFile.string('word/numbering.xml', numberingXml));
 
     return Uint8List.fromList(ZipEncoder().encode(archive));
+  }
+
+  static List<String> _buildSingleColumnSectionParagraphs(
+    List<CvSection> sections, {
+    required String Function(String url) addHyperlinkRel,
+    required int tabPosDxa,
+    required String bulletNumId,
+    required String Function(String title) headingBuilder,
+    required bool italicSubtitles,
+    required bool monochromeLinks,
+  }) {
+    final paragraphs = <String>[];
+    for (final sec in sections) {
+      if (!sec.visible) continue;
+      final title = sec.title.trim();
+      if (title.isNotEmpty) {
+        paragraphs.add(headingBuilder(title));
+      }
+
+      switch (sec.type) {
+        case CvSectionType.text:
+          if (sec.body.trim().isNotEmpty) {
+            paragraphs.add(_pBody(sec.body.trim()));
+          }
+        case CvSectionType.skills:
+          for (final r in sec.rows.where((x) => x.visible)) {
+            if (r.label.trim().isEmpty && r.content.trim().isEmpty) continue;
+            paragraphs.add(_pSkill(r.label.trim(), r.content.trim()));
+          }
+        case CvSectionType.entries:
+          for (final ent in sec.entries.where((e) => e.visible)) {
+            final link = normalizeCvUrl(ent.link);
+            paragraphs.add(
+              _pEntryTitle(
+                ent.name.trim(),
+                normalizeCvDateRange(ent.duration),
+                link: link.isEmpty ? null : link,
+                linkLabel: ent.linkLabel.trim(),
+                addRel: addHyperlinkRel,
+                tabPosDxa: tabPosDxa,
+                italicRight: italicSubtitles,
+                monochromeLinks: monochromeLinks,
+              ),
+            );
+            if (ent.subtitle.trim().isNotEmpty) {
+              paragraphs.add(
+                _pEntrySub(
+                  ent.subtitle.trim(),
+                  tabPosDxa: tabPosDxa,
+                  italic: italicSubtitles,
+                ),
+              );
+            }
+            for (final b in ent.bullets) {
+              if (b.trim().isNotEmpty) {
+                paragraphs.add(_pBullet(b.trim(), numId: bulletNumId));
+              }
+            }
+          }
+          final tlItems = sec.trailingLine.items
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+          if (tlItems.isNotEmpty) {
+            paragraphs.add(
+              _pOtherLine(
+                sec.trailingLine.label.trim(),
+                tlItems,
+                tabPosDxa: tabPosDxa,
+              ),
+            );
+          }
+        case CvSectionType.bulletList:
+          for (final it in sec.certItems.where((i) => i.visible)) {
+            if (it.title.trim().isEmpty) continue;
+            final link = normalizeCvUrl(it.link);
+            paragraphs.add(
+              _pCert(
+                it.title.trim(),
+                it.meta.trim(),
+                link.isEmpty ? null : link,
+                addHyperlinkRel,
+                numId: bulletNumId,
+                monochromeLinks: monochromeLinks,
+              ),
+            );
+          }
+        case CvSectionType.education:
+          final visibleEdu = sec.eduEntries.where((e) => e.visible).toList();
+          for (var i = 0; i < visibleEdu.length; i++) {
+            final ent = visibleEdu[i];
+            final link = normalizeCvUrl(ent.link);
+            paragraphs.add(
+              _pEntryTitle(
+                ent.name.trim(),
+                ent.right.trim(),
+                link: link.isEmpty ? null : link,
+                addRel: addHyperlinkRel,
+                tabPosDxa: tabPosDxa,
+                italicRight: italicSubtitles,
+                monochromeLinks: monochromeLinks,
+              ),
+            );
+            if (ent.subtitle.trim().isNotEmpty ||
+                ent.rightSub.trim().isNotEmpty) {
+              paragraphs.add(
+                _pEntrySub(
+                  ent.subtitle.trim(),
+                  right: ent.rightSub.trim(),
+                  tabPosDxa: tabPosDxa,
+                  italic: italicSubtitles,
+                ),
+              );
+            }
+            if (i < visibleEdu.length - 1) {
+              paragraphs.add(_pBlank());
+            }
+          }
+        case CvSectionType.inlineList:
+          final items = sec.inlineItems.where((i) => i.visible).toList();
+          if (items.isNotEmpty) {
+            paragraphs.add(_pInlineList(items));
+          }
+        case CvSectionType.reference:
+          final refs = sec.refItems.where((r) => r.visible).toList();
+          for (var i = 0; i < refs.length; i++) {
+            final ref = refs[i];
+            paragraphs.add(
+              _pReferenceName(ref.name.trim(), ref.rest, first: i == 0),
+            );
+            if (ref.details.trim().isNotEmpty) {
+              paragraphs.add(_pReferenceDetails(ref.details.trim()));
+            }
+          }
+      }
+    }
+    return paragraphs;
   }
 
   // ==================== SHARED XML HELPERS ====================
@@ -666,20 +893,25 @@ class CvDocxService {
 
   static String _pContact(
     List<CvContactItem> items,
-    String Function(String url) addRel,
-  ) {
+    String Function(String url) addRel, {
+    String separator = '  |  ',
+    String alignment = 'center',
+    bool monochromeLinks = false,
+    String bottomBorderXml = '',
+  }) {
     final runs = <String>[];
+    final linkColor = monochromeLinks ? '222222' : '0563C1';
     for (var i = 0; i < items.length; i++) {
       final it = items[i];
       if (i > 0) {
-        runs.add(_wRun('  |  ', color: '000000', sizePt: 10, preserveSpace: true));
+        runs.add(_wRun(separator, color: '000000', sizePt: 10, preserveSpace: true));
       }
       final url = normalizeCvUrl(it.link);
       if (url.isNotEmpty) {
         final rid = addRel(url);
         if (it.isHyperlink) {
           runs.add(_wHyperlink(
-              rid, [_wRun(it.text.trim(), color: '0563C1', underline: true, sizePt: 10)]));
+              rid, [_wRun(it.text.trim(), color: linkColor, underline: true, sizePt: 10)]));
         } else {
           runs.add(_wHyperlink(
               rid, [_wRun(it.text.trim(), color: null, sizePt: 10)]));
@@ -688,11 +920,17 @@ class CvDocxService {
         runs.add(_wRun(it.text.trim(), color: '000000', sizePt: 10));
       }
     }
-    return '<w:p><w:pPr><w:spacing w:after="60"/><w:jc w:val="center"/></w:pPr>${runs.join()}</w:p>';
+    return '<w:p><w:pPr>$bottomBorderXml<w:spacing w:after="60"/><w:jc w:val="$alignment"/></w:pPr>${runs.join()}</w:p>';
   }
 
   static String _pHeading(String text) =>
       '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="000000"/></w:pBdr><w:spacing w:before="180" w:after="60"/></w:pPr>${_wRun(text, bold: true, sizePt: 11)}</w:p>';
+
+  static String _pIvyHeading(String text) =>
+      '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="000000"/></w:pBdr><w:spacing w:before="160" w:after="50"/></w:pPr>${_wRun(text, bold: true, sizePt: 11)}</w:p>';
+
+  static String _pExecutiveHeading(String text) =>
+      '<w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="3" w:color="222222"/><w:bottom w:val="single" w:sz="4" w:space="3" w:color="222222"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F2F2F4"/><w:spacing w:before="180" w:after="70"/></w:pPr>${_wRun(text, bold: true, sizePt: 10.5)}</w:p>';
 
   static String _pBody(String text) =>
       '<w:p><w:pPr><w:spacing w:before="60" w:line="280" w:lineRule="auto"/></w:pPr>${_wRun(text)}</w:p>';
@@ -711,49 +949,67 @@ class CvDocxService {
     String? link,
     String linkLabel = '',
     required String Function(String url) addRel,
+    int tabPosDxa = 10224,
+    bool italicRight = false,
+    bool monochromeLinks = false,
   }) {
     final runs = <String>[];
+    final linkColor = monochromeLinks ? '222222' : '0563C1';
+    final bracketColor = monochromeLinks ? '222222' : '0070C0';
     if (link != null && link.isNotEmpty && linkLabel.isNotEmpty) {
       runs.add(_wRun(name, bold: true));
       runs.add(_wRun('  ', preserveSpace: true));
       final rid = addRel(link);
       runs.add(_wHyperlink(rid, [
         _wRun('[', color: null),
-        _wRun(linkLabel, color: '0070C0'),
+        _wRun(linkLabel, color: bracketColor, underline: monochromeLinks),
         _wRun(']', color: null),
       ]));
     } else if (link != null && link.isNotEmpty) {
       final rid = addRel(link);
       runs.add(_wHyperlink(
-          rid, [_wRun(name, bold: true, color: '0563C1', underline: true)]));
+          rid, [_wRun(name, bold: true, color: linkColor, underline: true)]));
     } else {
       runs.add(_wRun(name, bold: true));
     }
     runs.add('<w:r><w:tab/></w:r>');
-    if (right.isNotEmpty) runs.add(_wRun(right));
-    return '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="10224"/></w:tabs><w:spacing w:before="140" w:after="30"/></w:pPr>${runs.join()}</w:p>';
+    if (right.isNotEmpty) runs.add(_wRun(right, italic: italicRight));
+    return '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="$tabPosDxa"/></w:tabs><w:spacing w:before="140" w:after="30"/></w:pPr>${runs.join()}</w:p>';
   }
 
-  static String _pEntrySub(String left, [String right = '']) {
+  static String _pEntrySub(
+    String left, {
+    String right = '',
+    int tabPosDxa = 10224,
+    bool italic = false,
+  }) {
     final runs = <String>[
-      if (left.isNotEmpty) _wRun(left),
+      if (left.isNotEmpty)
+        _wRun(left, italic: italic, color: italic ? '222222' : '000000'),
       if (right.isNotEmpty) '<w:r><w:tab/></w:r>${_wRun(right)}',
     ];
-    return '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="10224"/></w:tabs><w:spacing w:after="40"/></w:pPr>${runs.join()}</w:p>';
+    return '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="$tabPosDxa"/></w:tabs><w:spacing w:after="40"/></w:pPr>${runs.join()}</w:p>';
   }
 
-  static String _pBullet(String text) =>
-      '<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr><w:spacing w:before="30" w:after="30" w:line="268" w:lineRule="auto"/></w:pPr>${_wRun(text)}</w:p>';
+  static String _pBullet(String text, {String numId = '2'}) =>
+      '<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="$numId"/></w:numPr><w:spacing w:before="30" w:after="30" w:line="268" w:lineRule="auto"/></w:pPr>${_wRun(text)}</w:p>';
 
-  static String _pOtherLine(String label, List<String> items) =>
-      '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="10224"/></w:tabs><w:spacing w:after="40"/></w:pPr>${_wRun('$label:  ', bold: true, preserveSpace: true)}${_wRun(items.join('  |  '), preserveSpace: true)}</w:p>';
+  static String _pOtherLine(
+    String label,
+    List<String> items, {
+    int tabPosDxa = 10224,
+  }) =>
+      '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="$tabPosDxa"/></w:tabs><w:spacing w:after="40"/></w:pPr>${_wRun('$label:  ', bold: true, preserveSpace: true)}${_wRun(items.join('  |  '), preserveSpace: true)}</w:p>';
 
   static String _pCert(
     String title,
     String meta,
     String? link,
-    String Function(String url) addRel,
-  ) {
+    String Function(String url) addRel, {
+    String numId = '2',
+    bool monochromeLinks = false,
+  }) {
+    final bracketColor = monochromeLinks ? '222222' : '0070C0';
     final runs = <String>[
       _wRun(title, bold: true),
       if (meta.isNotEmpty) _wRun(' \u2014 $meta  ', preserveSpace: true),
@@ -762,11 +1018,11 @@ class CvDocxService {
       final rid = addRel(link);
       runs.add(_wHyperlink(rid, [
         _wRun('[', color: null),
-        _wRun('verify', color: '0070C0'),
+        _wRun('verify', color: bracketColor, underline: monochromeLinks),
         _wRun(']', color: null),
       ]));
     }
-    return '<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr><w:spacing w:before="30" w:after="30" w:line="268" w:lineRule="auto"/></w:pPr>${runs.join()}</w:p>';
+    return '<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="$numId"/></w:numPr><w:spacing w:before="30" w:after="30" w:line="268" w:lineRule="auto"/></w:pPr>${runs.join()}</w:p>';
   }
 
   static String _pInlineList(List<CvInlineItem> items) {

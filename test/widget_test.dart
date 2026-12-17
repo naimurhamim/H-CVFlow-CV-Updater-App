@@ -79,6 +79,12 @@ void main() {
       italic: File('assets/fonts/roboto-italic.ttf').readAsBytesSync(),
       boldItalic: File('assets/fonts/roboto-bolditalic.ttf').readAsBytesSync(),
     );
+    CvPdfService.preloadSerifFontsFromBytes(
+      regular: File('assets/fonts/ptserif-regular.ttf').readAsBytesSync(),
+      bold: File('assets/fonts/ptserif-bold.ttf').readAsBytesSync(),
+      italic: File('assets/fonts/ptserif-italic.ttf').readAsBytesSync(),
+      boldItalic: File('assets/fonts/ptserif-bolditalic.ttf').readAsBytesSync(),
+    );
   });
 
   testWidgets('Desktop Split-Pane renders cleanly in Light & Dark monochrome',
@@ -96,8 +102,20 @@ void main() {
 
     expect(find.text('H-CVFlow'), findsOneWidget);
     expect(find.text('Master (All)'), findsOneWidget);
-    expect(find.text('CV1'), findsOneWidget);
-    expect(find.text('CV2'), findsOneWidget);
+    expect(find.text('CV1 · Modern'), findsOneWidget);
+
+    // Open blurred 2x2 Template Picker and switch to CV3 Ivy ATS
+    await tester.tap(find.text('CV1 · Modern'));
+    await tester.pumpAndSettle();
+    expect(find.text('Modern ATS'), findsOneWidget);
+    expect(find.text('Classic Photo'), findsOneWidget);
+    expect(find.text('Ivy / Jake ATS'), findsOneWidget);
+    expect(find.text('Executive Minimal'), findsOneWidget);
+
+    await tester.tap(find.text('Ivy / Jake ATS'));
+    await tester.pumpAndSettle();
+    expect(created.ws.activeLayout, CvLayoutStyle.cv3IvyAts);
+    expect(find.text('CV3 · Ivy ATS'), findsOneWidget);
 
     // Switch Role View via compact dropdown pill
     await tester.tap(find.text('Master (All)'));
@@ -141,6 +159,6 @@ void main() {
 
     await tester.tap(find.text('Preview'));
     await tester.pumpAndSettle();
-    expect(find.text('CV1'), findsOneWidget);
+    expect(find.text('CV1 · Modern'), findsOneWidget);
   });
 }
